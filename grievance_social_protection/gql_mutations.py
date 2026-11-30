@@ -5,11 +5,15 @@ import uuid
 from core.utils import filter_validity
 from django.conf import settings
 import graphene
+from graphql_relay import from_global_id
 
 from core.gql.gql_mutations.base_mutation import BaseHistoryModelCreateMutationMixin, BaseMutation, \
     BaseHistoryModelUpdateMutationMixin, BaseHistoryModelDeleteMutationMixin
 from core.schema import OpenIMISMutation
-from .models import GeneralTicketAttachmentType, Ticket, TicketAttachment, TicketAttachmentType, TicketMutation, Comment
+from .models import (
+    GeneralTicketAttachmentType, Ticket, TicketAttachment, TicketAttachmentType, TicketMutation, Comment,
+    TicketCategory, TicketChannel, TicketFlag, TicketPriority,
+)
 
 from django.core.exceptions import ValidationError, PermissionDenied
 from .apps import TicketConfig
@@ -18,6 +22,322 @@ from django.utils import timezone
 
 from .services import TicketService, CommentService
 from .validations import user_associated_with_ticket
+
+
+# =============================================================================
+# Lookup table mutations — TicketCategory
+# =============================================================================
+
+class TicketCategoryInputType(OpenIMISMutation.Input):
+    codigo = graphene.String(required=True)
+    nome = graphene.String(required=True)
+    descricao = graphene.String(required=False)
+    ativo = graphene.Boolean(required=False)
+
+
+class CreateTicketCategoryMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "CreateTicketCategoryMutation"
+
+    class Input(TicketCategoryInputType):
+        pass
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_create_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            obj = TicketCategory(**data)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class UpdateTicketCategoryMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "UpdateTicketCategoryMutation"
+
+    class Input(TicketCategoryInputType):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_update_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            _, pk = from_global_id(data.pop('id'))
+            obj = TicketCategory.objects.get(pk=pk, validity_to__isnull=True)
+            for key, value in data.items():
+                setattr(obj, key, value)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class DeleteTicketCategoryMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "DeleteTicketCategoryMutation"
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_delete_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            _, pk = from_global_id(data['id'])
+            obj = TicketCategory.objects.get(pk=pk, validity_to__isnull=True)
+            obj.validity_to = timezone.now()
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+# =============================================================================
+# Lookup table mutations — TicketChannel
+# =============================================================================
+
+class TicketChannelInputType(OpenIMISMutation.Input):
+    codigo = graphene.String(required=True)
+    nome = graphene.String(required=True)
+    descricao = graphene.String(required=False)
+    ativo = graphene.Boolean(required=False)
+
+
+class CreateTicketChannelMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "CreateTicketChannelMutation"
+
+    class Input(TicketChannelInputType):
+        pass
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_create_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            obj = TicketChannel(**data)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class UpdateTicketChannelMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "UpdateTicketChannelMutation"
+
+    class Input(TicketChannelInputType):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_update_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            _, pk = from_global_id(data.pop('id'))
+            obj = TicketChannel.objects.get(pk=pk, validity_to__isnull=True)
+            for key, value in data.items():
+                setattr(obj, key, value)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class DeleteTicketChannelMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "DeleteTicketChannelMutation"
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_delete_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            _, pk = from_global_id(data['id'])
+            obj = TicketChannel.objects.get(pk=pk, validity_to__isnull=True)
+            obj.validity_to = timezone.now()
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+# =============================================================================
+# Lookup table mutations — TicketFlag
+# =============================================================================
+
+class TicketFlagInputType(OpenIMISMutation.Input):
+    codigo = graphene.String(required=True)
+    nome = graphene.String(required=True)
+    descricao = graphene.String(required=False)
+    ativo = graphene.Boolean(required=False)
+
+
+class CreateTicketFlagMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "CreateTicketFlagMutation"
+
+    class Input(TicketFlagInputType):
+        pass
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_create_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            obj = TicketFlag(**data)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class UpdateTicketFlagMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "UpdateTicketFlagMutation"
+
+    class Input(TicketFlagInputType):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_update_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            _, pk = from_global_id(data.pop('id'))
+            obj = TicketFlag.objects.get(pk=pk, validity_to__isnull=True)
+            for key, value in data.items():
+                setattr(obj, key, value)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class DeleteTicketFlagMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "DeleteTicketFlagMutation"
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_delete_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            _, pk = from_global_id(data['id'])
+            obj = TicketFlag.objects.get(pk=pk, validity_to__isnull=True)
+            obj.validity_to = timezone.now()
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+# =============================================================================
+# Lookup table mutations — TicketPriority
+# =============================================================================
+
+class TicketPriorityInputType(OpenIMISMutation.Input):
+    codigo = graphene.String(required=True)
+    nome = graphene.String(required=True)
+    ordem = graphene.Int(required=False)
+    ativo = graphene.Boolean(required=False)
+
+
+class CreateTicketPriorityMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "CreateTicketPriorityMutation"
+
+    class Input(TicketPriorityInputType):
+        pass
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_create_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            obj = TicketPriority(**data)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class UpdateTicketPriorityMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "UpdateTicketPriorityMutation"
+
+    class Input(TicketPriorityInputType):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_update_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            _, pk = from_global_id(data.pop('id'))
+            obj = TicketPriority.objects.get(pk=pk, validity_to__isnull=True)
+            for key, value in data.items():
+                setattr(obj, key, value)
+            obj.audit_user_id = user.id_for_audit
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class DeleteTicketPriorityMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "DeleteTicketPriorityMutation"
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_delete_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            _, pk = from_global_id(data['id'])
+            obj = TicketPriority.objects.get(pk=pk, validity_to__isnull=True)
+            obj.validity_to = timezone.now()
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
 
 
 class BaseAttachment:
@@ -75,13 +395,13 @@ class CreateTicketInputType(OpenIMISMutation.Input):
     attending_staff_id = graphene.UUID(required=False)
     date_of_incident = graphene.Date(required=False)
     status = graphene.Field(TicketStatusEnum, required=False)
-    priority = graphene.String(required=False)
+    priority_id = graphene.String(required=False, description="Relay ID da TicketPriority")
     due_date = graphene.Date(required=False)
-    category = graphene.String(required=True)
-    flags = graphene.String(required=False)
-    channel = graphene.String(required=False)
+    category_id = graphene.String(required=False, description="Relay ID da TicketCategory")
+    flags_id = graphene.String(required=False, description="Relay ID do TicketFlag")
+    channel_id = graphene.String(required=False, description="Relay ID do TicketChannel")
     resolution = graphene.String(required=False)
-    
+
     attachments = graphene.List(
         TicketAttachmentInputType,
         required=False,
@@ -154,6 +474,17 @@ def create_attachments(ticket_id, attachments):
         create_attachment(ticket_id, attachment)
 
 
+def _decode_ticket_fk_ids(data):
+    """Decode Relay-encoded IDs for Ticket FK fields into integer PKs."""
+    for field in ('category_id', 'flags_id', 'channel_id', 'priority_id'):
+        if data.get(field):
+            try:
+                _, pk = from_global_id(data[field])
+                data[field] = int(pk)
+            except Exception:
+                pass
+
+
 class CreateTicketMutation(BaseHistoryModelCreateMutationMixin, BaseMutation):
     _mutation_class = "CreateTicketMutation"
     _mutation_module = "grievance_social_protection"
@@ -170,6 +501,8 @@ class CreateTicketMutation(BaseHistoryModelCreateMutationMixin, BaseMutation):
         client_mutation_id = data.pop('client_mutation_id')
         if "client_mutation_label" in data:
             data.pop('client_mutation_label')
+
+        _decode_ticket_fk_ids(data)
 
         service = TicketService(user)
         response = service.create(data)
@@ -206,6 +539,8 @@ class UpdateTicketMutation(BaseHistoryModelUpdateMutationMixin, BaseMutation):
         client_mutation_id = data.pop('client_mutation_id')
         if "client_mutation_label" in data:
             data.pop('client_mutation_label')
+
+        _decode_ticket_fk_ids(data)
 
         service = TicketService(user)
         response = service.update(data)

@@ -1,4 +1,5 @@
 import os
+import uuid
 from datetime import datetime as py_datetime
 from core import fields
 import core
@@ -10,9 +11,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from graphql import ResolveInfo
 
-import uuid
 from core import (
-    models as core_models, 
+    models as core_models,
     fields,
 )
 from core.models import HistoryBusinessModel, User, HistoryModel
@@ -24,6 +24,75 @@ def check_if_user_or_individual(generic_field):
     beneficiary = apps.get_model('social_protection', 'Beneficiary')
     if not isinstance(generic_field, (User, individual, beneficiary)):
         raise ValueError('Reporter must be either a User or a Beneficiary or an Individual.')
+
+
+# =============================================================================
+# TABELAS DE PARAMETRIZAÇÃO (Lookup Tables)
+# =============================================================================
+
+class TicketCategory(core_models.VersionedModel):
+    id = models.AutoField(db_column='TicketCategoryID', primary_key=True)
+    uuid = models.CharField(db_column='TicketCategoryUUID', max_length=36, default=uuid.uuid4, unique=True)
+    codigo = models.CharField(db_column='Codigo', max_length=50)
+    nome = models.CharField(db_column='Nome', max_length=255)
+    descricao = models.CharField(db_column='Descricao', max_length=500, null=True, blank=True)
+    ativo = models.BooleanField(db_column='Ativo', default=True)
+
+    class Meta:
+        managed = True
+        db_table = 'tblTicketCategory'
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nome}"
+
+
+class TicketChannel(core_models.VersionedModel):
+    id = models.AutoField(db_column='TicketChannelID', primary_key=True)
+    uuid = models.CharField(db_column='TicketChannelUUID', max_length=36, default=uuid.uuid4, unique=True)
+    codigo = models.CharField(db_column='Codigo', max_length=50)
+    nome = models.CharField(db_column='Nome', max_length=255)
+    descricao = models.CharField(db_column='Descricao', max_length=500, null=True, blank=True)
+    ativo = models.BooleanField(db_column='Ativo', default=True)
+
+    class Meta:
+        managed = True
+        db_table = 'tblTicketChannel'
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nome}"
+
+
+class TicketFlag(core_models.VersionedModel):
+    id = models.AutoField(db_column='TicketFlagID', primary_key=True)
+    uuid = models.CharField(db_column='TicketFlagUUID', max_length=36, default=uuid.uuid4, unique=True)
+    codigo = models.CharField(db_column='Codigo', max_length=50)
+    nome = models.CharField(db_column='Nome', max_length=255)
+    descricao = models.CharField(db_column='Descricao', max_length=500, null=True, blank=True)
+    ativo = models.BooleanField(db_column='Ativo', default=True)
+
+    class Meta:
+        managed = True
+        db_table = 'tblTicketFlag'
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nome}"
+
+
+class TicketPriority(core_models.VersionedModel):
+    id = models.AutoField(db_column='TicketPriorityID', primary_key=True)
+    uuid = models.CharField(db_column='TicketPriorityUUID', max_length=36, default=uuid.uuid4, unique=True)
+    codigo = models.CharField(db_column='Codigo', max_length=50)
+    nome = models.CharField(db_column='Nome', max_length=255)
+    ordem = models.IntegerField(db_column='Ordem', default=0)
+    ativo = models.BooleanField(db_column='Ativo', default=True)
+
+    class Meta:
+        managed = True
+        db_table = 'tblTicketPriority'
+        ordering = ['ordem']
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nome}"
 
 
 class Ticket(HistoryBusinessModel):
@@ -51,12 +120,24 @@ class Ticket(HistoryBusinessModel):
     status = models.CharField(
         max_length=20, blank=False, null=False, choices=TicketStatus.choices, default=TicketStatus.RECEIVED
     )
-    priority = models.CharField(max_length=20, blank=True, null=True)
+    priority = models.ForeignKey(
+        'TicketPriority', on_delete=models.DO_NOTHING,
+        db_column='PriorityID', null=True, blank=True, related_name='tickets'
+    )
     due_date = models.DateField(blank=True, null=True)
 
-    category = models.CharField(max_length=255, blank=True, null=True)
-    flags = models.CharField(max_length=255, blank=True, null=True)
-    channel = models.CharField(max_length=255, blank=True, null=True)
+    category = models.ForeignKey(
+        'TicketCategory', on_delete=models.DO_NOTHING,
+        db_column='CategoryID', null=True, blank=True, related_name='tickets'
+    )
+    flags = models.ForeignKey(
+        'TicketFlag', on_delete=models.DO_NOTHING,
+        db_column='FlagID', null=True, blank=True, related_name='tickets'
+    )
+    channel = models.ForeignKey(
+        'TicketChannel', on_delete=models.DO_NOTHING,
+        db_column='ChannelID', null=True, blank=True, related_name='tickets'
+    )
     resolution = models.CharField(max_length=255, blank=True, null=True)
 
     def clean(self):

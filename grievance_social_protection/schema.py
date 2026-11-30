@@ -29,11 +29,11 @@ class Query(graphene.ObjectType):
         TicketGQLType,
         str=graphene.String(),
     )
-    
+
     ticket_attachment_type = DjangoFilterConnectionField(
         TicketAttachmentTypeGQLType
     )
-    
+
     ticket_attachments = DjangoFilterConnectionField(TicketAttachmentGQLType)
 
     ticket_details = OrderedDjangoFilterConnectionField(
@@ -46,6 +46,31 @@ class Query(graphene.ObjectType):
 
     comments = OrderedDjangoFilterConnectionField(
         CommentGQLType,
+        orderBy=graphene.List(of_type=graphene.String),
+    )
+
+    # Lookup table queries
+    ticket_category = graphene.relay.Node.Field(TicketCategoryGQLType)
+    ticket_categories = OrderedDjangoFilterConnectionField(
+        TicketCategoryGQLType,
+        orderBy=graphene.List(of_type=graphene.String),
+    )
+
+    ticket_channel = graphene.relay.Node.Field(TicketChannelGQLType)
+    ticket_channels = OrderedDjangoFilterConnectionField(
+        TicketChannelGQLType,
+        orderBy=graphene.List(of_type=graphene.String),
+    )
+
+    ticket_flag = graphene.relay.Node.Field(TicketFlagGQLType)
+    ticket_flags = OrderedDjangoFilterConnectionField(
+        TicketFlagGQLType,
+        orderBy=graphene.List(of_type=graphene.String),
+    )
+
+    ticket_priority = graphene.relay.Node.Field(TicketPriorityGQLType)
+    ticket_priorities = OrderedDjangoFilterConnectionField(
+        TicketPriorityGQLType,
         orderBy=graphene.List(of_type=graphene.String),
     )
 
@@ -143,6 +168,26 @@ class Query(graphene.ObjectType):
             raise PermissionDenied(_("unauthorized"))
         return GrievanceTypeConfigurationGQLType()
 
+    def resolve_ticket_categories(self, info, **kwargs):
+        if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
+            raise PermissionDenied(_("unauthorized"))
+        return TicketCategory.objects.filter(validity_to__isnull=True)
+
+    def resolve_ticket_channels(self, info, **kwargs):
+        if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
+            raise PermissionDenied(_("unauthorized"))
+        return TicketChannel.objects.filter(validity_to__isnull=True)
+
+    def resolve_ticket_flags(self, info, **kwargs):
+        if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
+            raise PermissionDenied(_("unauthorized"))
+        return TicketFlag.objects.filter(validity_to__isnull=True)
+
+    def resolve_ticket_priorities(self, info, **kwargs):
+        if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
+            raise PermissionDenied(_("unauthorized"))
+        return TicketPriority.objects.filter(validity_to__isnull=True)
+
 
 class Mutation(graphene.ObjectType):
     create_Ticket = CreateTicketMutation.Field()
@@ -157,6 +202,23 @@ class Mutation(graphene.ObjectType):
     create_ticket_attachment = CreateTicketAttachmentMutation.Field()
     update_ticket_attachment = UpdateTicketAttachmentMutation.Field()
     delete_ticket_attachment = DeleteTicketAttachmentMutation.Field()
+
+    # Lookup table CRUD mutations
+    create_ticket_category = CreateTicketCategoryMutation.Field()
+    update_ticket_category = UpdateTicketCategoryMutation.Field()
+    delete_ticket_category = DeleteTicketCategoryMutation.Field()
+
+    create_ticket_channel = CreateTicketChannelMutation.Field()
+    update_ticket_channel = UpdateTicketChannelMutation.Field()
+    delete_ticket_channel = DeleteTicketChannelMutation.Field()
+
+    create_ticket_flag = CreateTicketFlagMutation.Field()
+    update_ticket_flag = UpdateTicketFlagMutation.Field()
+    delete_ticket_flag = DeleteTicketFlagMutation.Field()
+
+    create_ticket_priority = CreateTicketPriorityMutation.Field()
+    update_ticket_priority = UpdateTicketPriorityMutation.Field()
+    delete_ticket_priority = DeleteTicketPriorityMutation.Field()
 
 
 def on_bank_mutation(kwargs, k='uuid'):
