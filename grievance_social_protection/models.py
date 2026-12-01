@@ -37,6 +37,11 @@ class TicketCategory(core_models.VersionedModel):
     nome = models.CharField(db_column='Nome', max_length=255)
     descricao = models.CharField(db_column='Descricao', max_length=500, null=True, blank=True)
     ativo = models.BooleanField(db_column='Ativo', default=True)
+    # Categoria-mãe: as subcategorias apontam para a categoria; uma categoria sem filhos continua válida
+    parent = models.ForeignKey(
+        'self', on_delete=models.DO_NOTHING, db_column='ParentID',
+        null=True, blank=True, related_name='subcategories'
+    )
 
     class Meta:
         managed = True
@@ -95,6 +100,23 @@ class TicketPriority(core_models.VersionedModel):
         return f"{self.codigo} - {self.nome}"
 
 
+class TicketInvolvedParty(core_models.VersionedModel):
+    """Entidades envolvidas na resolução de uma reclamação (AFAP, UIP/DPSSF, Polícia Distrital, ...)."""
+    id = models.AutoField(db_column='TicketInvolvedPartyID', primary_key=True)
+    uuid = models.CharField(db_column='TicketInvolvedPartyUUID', max_length=36, default=uuid.uuid4, unique=True)
+    codigo = models.CharField(db_column='Codigo', max_length=50)
+    nome = models.CharField(db_column='Nome', max_length=255)
+    descricao = models.CharField(db_column='Descricao', max_length=500, null=True, blank=True)
+    ativo = models.BooleanField(db_column='Ativo', default=True)
+
+    class Meta:
+        managed = True
+        db_table = 'tblTicketInvolvedParty'
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nome}"
+
+
 class Ticket(HistoryBusinessModel):
     class TicketStatus(models.TextChoices):
         # TMP FOR NOW
@@ -138,7 +160,40 @@ class Ticket(HistoryBusinessModel):
         'TicketChannel', on_delete=models.DO_NOTHING,
         db_column='ChannelID', null=True, blank=True, related_name='tickets'
     )
+    # Tempo de resolução no formato "dias,horas" (não são os acordos da resolução)
     resolution = models.CharField(max_length=255, blank=True, null=True)
+
+    class Gender(models.TextChoices):
+        MALE = 'M', 'Masculino'
+        FEMALE = 'F', 'Feminino'
+
+    # Denunciante: anónimo, beneficiário verificado (reporter_type/reporter_id) ou dados recolhidos no registo
+    is_anonymous = models.BooleanField(default=False)
+    reporter_name = models.CharField(max_length=255, blank=True, null=True)
+    reporter_dob = models.DateField(blank=True, null=True)
+    reporter_gender = models.CharField(max_length=1, choices=Gender.choices, blank=True, null=True)
+    reporter_phone = models.CharField(max_length=50, blank=True, null=True)
+    reporter_other_contact = models.CharField(max_length=255, blank=True, null=True)
+    reporter_id_number = models.CharField(max_length=50, blank=True, null=True)
+    reporter_district = models.ForeignKey(
+        'location.Location', on_delete=models.DO_NOTHING, blank=True, null=True, related_name='+'
+    )
+    reporter_locality = models.CharField(max_length=255, blank=True, null=True)
+
+    # Admissão / rejeição
+    involves_children = models.BooleanField(default=False)
+    functional_area = models.ForeignKey(
+        'core.Role', on_delete=models.DO_NOTHING, blank=True, null=True, related_name='+'
+    )
+    admitted_by = models.ForeignKey(User, models.DO_NOTHING, blank=True, null=True, related_name='+')
+    admission_date = models.DateField(blank=True, null=True)
+    rejection_reason = models.TextField(blank=True, null=True)
+
+    # Resolução
+    resolution_agreements = models.TextField(blank=True, null=True)
+    resolution_date = models.DateField(blank=True, null=True)
+    resolved_by = models.ForeignKey(User, models.DO_NOTHING, blank=True, null=True, related_name='+')
+    involved_parties = models.ManyToManyField(TicketInvolvedParty, blank=True, related_name='tickets')
 
     def clean(self):
         super().clean()

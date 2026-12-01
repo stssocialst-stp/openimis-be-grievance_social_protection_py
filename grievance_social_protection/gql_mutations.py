@@ -21,6 +21,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
 
 from .services import TicketService, CommentService
+from .models import TicketInvolvedParty
 from .validations import user_associated_with_ticket
 
 
@@ -33,6 +34,12 @@ class TicketCategoryInputType(OpenIMISMutation.Input):
     nome = graphene.String(required=True)
     descricao = graphene.String(required=False)
     ativo = graphene.Boolean(required=False)
+    parent_id = graphene.String(required=False, description="Relay ID da categoria-mãe (vazio = categoria principal)")
+
+
+def _decode_category_parent(data):
+    if 'parent_id' in data:
+        data['parent_id'] = int(from_global_id(data['parent_id'])[1]) if data['parent_id'] else None
 
 
 class CreateTicketCategoryMutation(OpenIMISMutation):
@@ -49,6 +56,7 @@ class CreateTicketCategoryMutation(OpenIMISMutation):
                 raise PermissionDenied(_("unauthorized"))
             data.pop('client_mutation_id', None)
             data.pop('client_mutation_label', None)
+            _decode_category_parent(data)
             obj = TicketCategory(**data)
             obj.audit_user_id = user.id_for_audit
             obj.save()
@@ -72,6 +80,7 @@ class UpdateTicketCategoryMutation(OpenIMISMutation):
             data.pop('client_mutation_id', None)
             data.pop('client_mutation_label', None)
             _, pk = from_global_id(data.pop('id'))
+            _decode_category_parent(data)
             obj = TicketCategory.objects.get(pk=pk, validity_to__isnull=True)
             for key, value in data.items():
                 setattr(obj, key, value)
@@ -402,6 +411,18 @@ class CreateTicketInputType(OpenIMISMutation.Input):
     channel_id = graphene.String(required=False, description="Relay ID do TicketChannel")
     resolution = graphene.String(required=False)
 
+    # Roteiro do MRR: denunciante
+    is_anonymous = graphene.Boolean(required=False)
+    reporter_name = graphene.String(required=False)
+    reporter_dob = graphene.Date(required=False)
+    reporter_gender = graphene.String(required=False, description="M ou F")
+    reporter_phone = graphene.String(required=False)
+    reporter_other_contact = graphene.String(required=False)
+    reporter_id_number = graphene.String(required=False, description="Número do BI")
+    reporter_district_id = graphene.String(required=False, description="Relay ID (ou id) do distrito")
+    reporter_locality = graphene.String(required=False)
+    involves_children = graphene.Boolean(required=False)
+
     attachments = graphene.List(
         TicketAttachmentInputType,
         required=False,
@@ -476,7 +497,7 @@ def create_attachments(ticket_id, attachments):
 
 def _decode_ticket_fk_ids(data):
     """Decode Relay-encoded IDs for Ticket FK fields into integer PKs."""
-    for field in ('category_id', 'flags_id', 'channel_id', 'priority_id'):
+    for field in ('category_id', 'flags_id', 'channel_id', 'priority_id', 'reporter_district_id'):
         if data.get(field):
             try:
                 _, pk = from_global_id(data[field])
@@ -506,6 +527,9 @@ class CreateTicketMutation(BaseHistoryModelCreateMutationMixin, BaseMutation):
 
         service = TicketService(user)
         response = service.create(data)
+        if not response['success']:
+            # devolver o erro de validação (antes falhava com KeyError 'data' e a mensagem perdia-se)
+            return response
         if client_mutation_id:
             ticket_id = response['data']['id']
             attachments = data.pop(
@@ -544,6 +568,8 @@ class UpdateTicketMutation(BaseHistoryModelUpdateMutationMixin, BaseMutation):
 
         service = TicketService(user)
         response = service.update(data)
+        if not response['success']:
+            return response
         if client_mutation_id:
             ticket_id = response['data']['id']
             ticket = Ticket.objects.get(id=ticket_id)
@@ -712,6 +738,9 @@ class CreateCommentMutation(BaseHistoryModelCreateMutationMixin, BaseMutation):
         super()._validate_mutation(user, **data)
         if user.has_perms(TicketConfig.gql_mutation_delete_tickets_perms):
             return
+        # actualizações da resolução: quem tem o direito de criar comentários
+        if user.has_perms(TicketConfig.gql_mutation_create_comment_perms):
+            return
         if user_associated_with_ticket(user):
             return
         raise ValidationError("mutation.authentication_required")
@@ -798,3 +827,181 @@ class ReopenTicketMutation(BaseHistoryModelUpdateMutationMixin, BaseMutation):
 
     class Input(ResolveGrievanceByCommentInputType):
         pass
+
+
+# =============================================================================
+# Lookup table mutations — TicketInvolvedParty (envolvidos na resolução)
+# =============================================================================
+
+class TicketInvolvedPartyInputType(OpenIMISMutation.Input):
+    codigo = graphene.String(required=True)
+    nome = graphene.String(required=True)
+    descricao = graphene.String(required=False)
+    ativo = graphene.Boolean(required=False)
+
+
+class CreateTicketInvolvedPartyMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "CreateTicketInvolvedPartyMutation"
+
+    class Input(TicketInvolvedPartyInputType):
+        pass
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_create_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            TicketInvolvedParty(**data).save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class UpdateTicketInvolvedPartyMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "UpdateTicketInvolvedPartyMutation"
+
+    class Input(TicketInvolvedPartyInputType):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_update_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            _, pk = from_global_id(data.pop('id'))
+            obj = TicketInvolvedParty.objects.get(pk=pk, validity_to__isnull=True)
+            for key, value in data.items():
+                setattr(obj, key, value)
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class DeleteTicketInvolvedPartyMutation(OpenIMISMutation):
+    _mutation_module = "grievance_social_protection"
+    _mutation_class = "DeleteTicketInvolvedPartyMutation"
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.String(required=True)
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if not user.has_perms(TicketConfig.gql_mutation_delete_tickets_perms):
+                raise PermissionDenied(_("unauthorized"))
+            _, pk = from_global_id(data['id'])
+            obj = TicketInvolvedParty.objects.get(pk=pk, validity_to__isnull=True)
+            obj.validity_to = timezone.now()
+            obj.save()
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+# =============================================================================
+# Roteiro do MRR — admissão, rejeição e resolução
+# =============================================================================
+
+def _decode_id(value):
+    """Aceita um Relay ID ou o id numérico."""
+    if value in (None, ''):
+        return None
+    try:
+        _, pk = from_global_id(value)
+        if pk:
+            return int(pk)
+    except Exception:
+        pass
+    return int(value)
+
+
+class _TicketStepMutation(OpenIMISMutation):
+    """Base: valida o direito, chama o método do TicketService e liga a mutação ao ticket."""
+    _mutation_module = "grievance_social_protection"
+    _required_perms = None
+    _service_method = None
+
+    @classmethod
+    def _prepare(cls, data):
+        return data
+
+    @classmethod
+    def async_mutate(cls, user, **data):
+        try:
+            if user.is_anonymous or not user.has_perms(cls._required_perms()):
+                raise PermissionDenied(_("unauthorized"))
+            client_mutation_id = data.pop('client_mutation_id', None)
+            data.pop('client_mutation_label', None)
+            response = getattr(TicketService(user), cls._service_method)(cls._prepare(data))
+            if not response['success']:
+                return [{'message': response.get('message'), 'detail': response.get('detail')}]
+            if client_mutation_id:
+                ticket = Ticket.objects.get(id=data['id'])
+                TicketMutation.object_mutated(user, client_mutation_id=client_mutation_id, ticket=ticket)
+            return None
+        except Exception as exc:
+            return [{'message': str(exc), 'detail': str(exc)}]
+
+
+class AdmitTicketMutation(_TicketStepMutation):
+    """Admite a reclamação: prioridade e área funcional (perfil). Estado RECEIVED → OPEN."""
+    _mutation_class = "AdmitTicketMutation"
+    _service_method = 'admit'
+
+    @staticmethod
+    def _required_perms():
+        return TicketConfig.gql_mutation_admit_tickets_perms
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.UUID(required=True)
+        priority_id = graphene.String(required=True, description="Relay ID da TicketPriority")
+        functional_area_id = graphene.String(required=True, description="Relay ID (ou id) do perfil (Role)")
+        involves_children = graphene.Boolean(required=False)
+
+    @classmethod
+    def _prepare(cls, data):
+        data['priority_id'] = _decode_id(data.get('priority_id'))
+        data['functional_area_id'] = _decode_id(data.get('functional_area_id'))
+        return data
+
+
+class RejectTicketMutation(_TicketStepMutation):
+    """Rejeita a reclamação com motivo obrigatório. Estado RECEIVED → REJECTED."""
+    _mutation_class = "RejectTicketMutation"
+    _service_method = 'reject'
+
+    @staticmethod
+    def _required_perms():
+        return TicketConfig.gql_mutation_admit_tickets_perms
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.UUID(required=True)
+        rejection_reason = graphene.String(required=True)
+
+
+class ResolveTicketMutation(_TicketStepMutation):
+    """Resolve a reclamação (área funcional atribuída). Estado OPEN/IN_PROGRESS → RESOLVED."""
+    _mutation_class = "ResolveTicketMutation"
+    _service_method = 'resolve'
+
+    @staticmethod
+    def _required_perms():
+        return TicketConfig.gql_mutation_resolve_grievance_perms
+
+    class Input(OpenIMISMutation.Input):
+        id = graphene.UUID(required=True)
+        agreements = graphene.String(required=True, description="Descrição dos acordos")
+        involved_party_ids = graphene.List(graphene.String, required=True, description="Relay IDs dos envolvidos")
+        resolution_date = graphene.Date(required=False, description="Por defeito, hoje")
+
+    @classmethod
+    def _prepare(cls, data):
+        data['involved_party_ids'] = [_decode_id(value) for value in data.get('involved_party_ids') or []]
+        return data

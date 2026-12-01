@@ -4,6 +4,7 @@ from django.db.models import Max
 from django.db import transaction
 
 from core.services import BaseService
+from core.utils import TimeUtils
 from core.signals import register_service_signal
 from core.services.utils import check_authentication as check_authentication, output_exception, \
     model_representation, output_result_success
@@ -11,8 +12,22 @@ from grievance_social_protection.models import Ticket, Comment
 from grievance_social_protection.validations import (
     TicketValidation,
     CommentValidation,
-    validate_resolution
+    validate_resolution,
+    validate_admission,
+    validate_rejection,
+    validate_resolution_close,
 )
+
+
+def user_role_ids(user):
+    """Perfis activos do utilizador (tblUserRole), usados como áreas funcionais."""
+    from core.models import UserRole
+    i_user = getattr(user, 'i_user', None)
+    if i_user is None:
+        return set()
+    return set(
+        UserRole.objects.filter(user=i_user, validity_to__isnull=True).values_list('role_id', flat=True)
+    )
 
 
 class TicketService(BaseService):
@@ -60,6 +75,59 @@ class TicketService(BaseService):
                 }
         except Exception as exc:
             return output_exception(model_name=self.OBJECT_TYPE.__name__, method="reopen_ticket", exception=exc)
+
+    # ------------------------------------------------------------------
+    # Roteiro do MRR: admissão, rejeição e resolução
+    # ------------------------------------------------------------------
+
+    def _run_step(self, method, obj_data, validate, apply):
+        try:
+            with transaction.atomic():
+                ticket = Ticket.objects.filter(id=obj_data.get('id'), is_deleted=False).first()
+                errors = validate(ticket)
+                if errors:
+                    raise ValidationError([error['message'] for error in errors])
+                apply(ticket)
+                ticket.save(username=self.user.username)
+                return {"success": True, "message": "Ok", "detail": method}
+        except Exception as exc:
+            return output_exception(model_name=self.OBJECT_TYPE.__name__, method=method, exception=exc)
+
+    @register_service_signal('ticket_service.admit')
+    @check_authentication
+    def admit(self, obj_data):
+        def apply(ticket):
+            ticket.priority_id = obj_data['priority_id']
+            ticket.functional_area_id = obj_data['functional_area_id']
+            if obj_data.get('involves_children') is not None:
+                ticket.involves_children = obj_data['involves_children']
+            ticket.admitted_by = self.user
+            ticket.admission_date = TimeUtils.date()
+            ticket.status = Ticket.TicketStatus.OPEN
+        return self._run_step('admit', obj_data, lambda t: validate_admission(t, obj_data), apply)
+
+    @register_service_signal('ticket_service.reject')
+    @check_authentication
+    def reject(self, obj_data):
+        def apply(ticket):
+            ticket.rejection_reason = obj_data['rejection_reason'].strip()
+            ticket.status = Ticket.TicketStatus.REJECTED
+        return self._run_step('reject', obj_data, lambda t: validate_rejection(t, obj_data), apply)
+
+    @register_service_signal('ticket_service.resolve')
+    @check_authentication
+    def resolve(self, obj_data):
+        def apply(ticket):
+            ticket.resolution_agreements = obj_data['agreements'].strip()
+            ticket.resolution_date = obj_data.get('resolution_date') or TimeUtils.date()
+            ticket.resolved_by = self.user
+            ticket.status = Ticket.TicketStatus.RESOLVED
+            ticket.involved_parties.set(obj_data['involved_party_ids'])
+        return self._run_step(
+            'resolve', obj_data,
+            lambda t: validate_resolution_close(t, obj_data, self.user, user_role_ids(self.user)),
+            apply,
+        )
 
     @transaction.atomic
     def _check_if_comment_resolution(self, ticket_id):

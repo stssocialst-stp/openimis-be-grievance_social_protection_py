@@ -20,6 +20,8 @@ DEFAULT_CFG = {
     "gql_mutation_delete_tickets_perms": ["127003"],
     "gql_mutation_create_comment_perms": ["127005"],
     "gql_mutation_resolve_grievance_perms": ["127006"],
+    # Roteiro do MRR: admitir / rejeitar reclamações
+    "gql_mutation_admit_tickets_perms": ["127007"],
     "tickets_attachments_root_path": os.path.abspath("./images/tickets/attachments"),
 
     "default_responses": {DEFAULT_STRING: DEFAULT_STRING},
@@ -42,6 +44,8 @@ class TicketConfig(AppConfig):
     gql_mutation_update_tickets_perms = []
     gql_mutation_delete_tickets_perms = []
     gql_mutation_resolve_grievance_perms = []
+    # valor por defeito também aqui: uma configuração já gravada na BD não tem esta chave
+    gql_mutation_admit_tickets_perms = ["127007"]
     gql_mutation_create_comment_perms = []
     tickets_attachments_root_path = None
 

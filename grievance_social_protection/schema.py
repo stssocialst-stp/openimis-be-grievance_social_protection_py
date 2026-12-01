@@ -16,6 +16,19 @@ from django.utils.translation import gettext_lazy as _
 
 
 
+def my_queue_filter(user):
+    """
+    Fila do roteiro: quem admite (direito 127007) vê as reclamações por admitir;
+    os outros vêem as admitidas e por resolver cuja área funcional é um dos seus perfis.
+    """
+    from .services import user_role_ids
+    queue = Q(status__in=[Ticket.TicketStatus.OPEN, Ticket.TicketStatus.IN_PROGRESS],
+              functional_area_id__in=user_role_ids(user))
+    if user.has_perms(TicketConfig.gql_mutation_admit_tickets_perms):
+        queue |= Q(status=Ticket.TicketStatus.RECEIVED)
+    return queue
+
+
 class Query(graphene.ObjectType):
     tickets = OrderedDjangoFilterConnectionField(
         TicketGQLType,
@@ -23,6 +36,7 @@ class Query(graphene.ObjectType):
         show_history=graphene.Boolean(),
         client_mutation_id=graphene.String(),
         ticket_version=graphene.Int(),
+        my_queue=graphene.Boolean(description="Fila do utilizador: a admitir (RECEIVED) ou a resolver pela sua área"),
     )
 
     ticketsStr = OrderedDjangoFilterConnectionField(
@@ -68,6 +82,12 @@ class Query(graphene.ObjectType):
         orderBy=graphene.List(of_type=graphene.String),
     )
 
+    ticket_involved_party = graphene.relay.Node.Field(TicketInvolvedPartyGQLType)
+    ticket_involved_parties = OrderedDjangoFilterConnectionField(
+        TicketInvolvedPartyGQLType,
+        orderBy=graphene.List(of_type=graphene.String),
+    )
+
     ticket_priority = graphene.relay.Node.Field(TicketPriorityGQLType)
     ticket_priorities = OrderedDjangoFilterConnectionField(
         TicketPriorityGQLType,
@@ -106,6 +126,8 @@ class Query(graphene.ObjectType):
         # Used to specify if user want to see all records including invalid records as history
         show_history = kwargs.get('show_history', False)
         ticket_version = kwargs.get('ticket_version', False)
+        if kwargs.get('my_queue'):
+            filters.append(my_queue_filter(info.context.user))
         if show_history or ticket_version:
             if ticket_version:
                 filters.append(Q(version=ticket_version))
@@ -183,6 +205,11 @@ class Query(graphene.ObjectType):
             raise PermissionDenied(_("unauthorized"))
         return TicketFlag.objects.filter(validity_to__isnull=True)
 
+    def resolve_ticket_involved_parties(self, info, **kwargs):
+        if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
+            raise PermissionDenied(_("unauthorized"))
+        return TicketInvolvedParty.objects.filter(validity_to__isnull=True)
+
     def resolve_ticket_priorities(self, info, **kwargs):
         if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
             raise PermissionDenied(_("unauthorized"))
@@ -219,6 +246,15 @@ class Mutation(graphene.ObjectType):
     create_ticket_priority = CreateTicketPriorityMutation.Field()
     update_ticket_priority = UpdateTicketPriorityMutation.Field()
     delete_ticket_priority = DeleteTicketPriorityMutation.Field()
+
+    create_ticket_involved_party = CreateTicketInvolvedPartyMutation.Field()
+    update_ticket_involved_party = UpdateTicketInvolvedPartyMutation.Field()
+    delete_ticket_involved_party = DeleteTicketInvolvedPartyMutation.Field()
+
+    # Roteiro do MRR
+    admit_ticket = AdmitTicketMutation.Field()
+    reject_ticket = RejectTicketMutation.Field()
+    resolve_ticket = ResolveTicketMutation.Field()
 
 
 def on_bank_mutation(kwargs, k='uuid'):

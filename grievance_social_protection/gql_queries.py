@@ -10,7 +10,7 @@ from core.gql_queries import UserGQLType
 from .apps import TicketConfig
 from .models import (
     Ticket, Comment, TicketAttachment, TicketAttachmentType,
-    TicketCategory, TicketChannel, TicketFlag, TicketPriority,
+    TicketCategory, TicketChannel, TicketFlag, TicketPriority, TicketInvolvedParty,
 )
 
 from core import prefix_filterset, ExtendedConnection
@@ -36,6 +36,7 @@ class TicketCategoryGQLType(DjangoObjectType):
             "codigo": ["exact", "icontains"],
             "nome": ["exact", "icontains"],
             "ativo": ["exact"],
+            "parent_id": ["exact", "isnull"],
         }
         connection_class = ExtendedConnection
 
@@ -96,6 +97,23 @@ class TicketPriorityGQLType(DjangoObjectType):
         return queryset.filter(*filter_validity())
 
 
+class TicketInvolvedPartyGQLType(DjangoObjectType):
+    class Meta:
+        model = TicketInvolvedParty
+        interfaces = (graphene.relay.Node,)
+        filter_fields = {
+            "id": ["exact"],
+            "codigo": ["exact", "icontains"],
+            "nome": ["exact", "icontains"],
+            "ativo": ["exact"],
+        }
+        connection_class = ExtendedConnection
+
+    @classmethod
+    def get_queryset(cls, queryset, info):
+        return queryset.filter(*filter_validity())
+
+
 def check_comment_perms(info):
     user = info.context.user
     if not (user_associated_with_ticket(user) or user.has_perms(TicketConfig.gql_query_comments_perms)):
@@ -115,6 +133,7 @@ class TicketGQLType(DjangoObjectType):
     reporter_dob = graphene.String()
 
     attachments_count = graphene.Int()
+    reporter_nia = graphene.String()
 
     category = graphene.Field(TicketCategoryGQLType)
     channel = graphene.Field(TicketChannelGQLType)
@@ -187,8 +206,24 @@ class TicketGQLType(DjangoObjectType):
                         return model_object.individual.dob
                     elif root.reporter_type.name == 'user':
                         return None
-        return None
-        
+        # denunciante não verificado: data recolhida no registo
+        return str(root.reporter_dob) if root.reporter_dob else None
+
+    @staticmethod
+    def resolve_reporter_nia(root, info):
+        """NIA (código do agregado) do denunciante verificado."""
+        check_ticket_perms(info)
+        if not root.reporter_type or root.reporter_type.model not in ('individual', 'beneficiary'):
+            return None
+        from django.apps import apps
+        individual_id = root.reporter_id
+        if root.reporter_type.model == 'beneficiary':
+            beneficiary = root.reporter
+            individual_id = beneficiary.individual_id if beneficiary else None
+        GroupIndividual = apps.get_model('individual', 'GroupIndividual')
+        membership = GroupIndividual.objects.filter(individual_id=individual_id, is_deleted=False)             .select_related('group').first()
+        return membership.group.code if membership else None
+
     def resolve_attachments_count(self, info):
         if not info.context.user.has_perms(TicketConfig.gql_query_tickets_perms):
             raise PermissionDenied(_("unauthorized"))
@@ -210,6 +245,13 @@ class TicketGQLType(DjangoObjectType):
             "flags_id": ["exact"],
             "channel_id": ["exact"],
             "priority_id": ["exact"],
+            "category__parent_id": ["exact"],
+            "is_anonymous": ["exact"],
+            "involves_children": ["exact"],
+            "functional_area_id": ["exact"],
+            "reporter_district_id": ["exact"],
+            "admission_date": ["exact", "lt", "lte", "gt", "gte"],
+            "resolution_date": ["exact", "lt", "lte", "gt", "gte"],
             'reporter_id': ["exact"],
             "due_date": ["exact", "istartswith", "icontains", "iexact"],
             "date_of_incident": ["exact", "istartswith", "icontains", "iexact"],
