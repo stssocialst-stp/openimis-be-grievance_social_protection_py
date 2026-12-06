@@ -37,6 +37,7 @@ class Query(graphene.ObjectType):
         client_mutation_id=graphene.String(),
         ticket_version=graphene.Int(),
         my_queue=graphene.Boolean(description="Fila do utilizador: a admitir (RECEIVED) ou a resolver pela sua área"),
+        search=graphene.String(),
     )
 
     ticketsStr = OrderedDjangoFilterConnectionField(
@@ -123,6 +124,15 @@ class Query(graphene.ObjectType):
         if client_mutation_id:
             filters.append(Q(mutations__mutation__client_mutation_id=client_mutation_id))
 
+        term = (kwargs.get("search") or "").strip()[:100]
+        if term:
+            filters.append(
+                Q(code__icontains=term)
+                | Q(key__icontains=term)
+                | Q(title__icontains=term)
+                | Q(description__icontains=term)
+            )
+
         # Used to specify if user want to see all records including invalid records as history
         show_history = kwargs.get('show_history', False)
         ticket_version = kwargs.get('ticket_version', False)
@@ -154,6 +164,15 @@ class Query(graphene.ObjectType):
         client_mutation_id = kwargs.get("client_mutation_id", None)
         if client_mutation_id:
             filters.append(Q(mutations__mutation__client_mutation_id=client_mutation_id))
+
+        term = (kwargs.get("search") or "").strip()[:100]
+        if term:
+            filters.append(
+                Q(code__icontains=term)
+                | Q(key__icontains=term)
+                | Q(title__icontains=term)
+                | Q(description__icontains=term)
+            )
 
         term = (kwargs.get('str') or '').strip()[:100]
         if term:
