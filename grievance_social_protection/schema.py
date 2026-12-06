@@ -155,9 +155,9 @@ class Query(graphene.ObjectType):
         if client_mutation_id:
             filters.append(Q(mutations__mutation__client_mutation_id=client_mutation_id))
 
-        # str = kwargs.get('str')
-        # if str is not None:
-        #     filters += [Q(code__icontains=str) | Q(name__icontains=str)]
+        term = (kwargs.get('str') or '').strip()[:100]
+        if term:
+            filters.append(Q(code__icontains=term) | Q(title__icontains=term) | Q(key__icontains=term))
 
         return gql_optimizer.query(Ticket.objects.filter(*filters).all(), info)
 

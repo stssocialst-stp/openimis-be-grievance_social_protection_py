@@ -253,9 +253,9 @@ class TicketGQLType(DjangoObjectType):
             "admission_date": ["exact", "lt", "lte", "gt", "gte"],
             "resolution_date": ["exact", "lt", "lte", "gt", "gte"],
             'reporter_id': ["exact"],
-            "due_date": ["exact", "istartswith", "icontains", "iexact"],
+            "due_date": ["exact", "gte", "lte", "gt", "lt", "istartswith", "icontains", "iexact"],
             "date_of_incident": ["exact", "istartswith", "icontains", "iexact"],
-            "date_created": ["exact", "istartswith", "icontains", "iexact"],
+            "date_created": ["exact", "gte", "lte", "gt", "lt", "istartswith", "icontains", "iexact"],
             **prefix_filterset("attending_staff__", UserGQLType._meta.filter_fields),
         }
 
@@ -345,7 +345,7 @@ class CommentGQLType(DjangoObjectType):
         filter_fields = {
             "id": ["exact", "isnull"],
             "comment": ["exact", "istartswith", "icontains", "iexact"],
-            "date_created": ["exact", "istartswith", "icontains", "iexact"],
+            "date_created": ["exact", "gte", "lte", "gt", "lt", "istartswith", "icontains", "iexact"],
             "is_resolution": ["exact"],
             **prefix_filterset("ticket__", TicketGQLType._meta.filter_fields),
         }
