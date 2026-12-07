@@ -239,7 +239,7 @@ class TicketGQLType(DjangoObjectType):
             "code": ["exact", "istartswith", "icontains", "iexact"],
             "title": ["exact", "istartswith", "icontains", "iexact"],
             "description": ["exact", "istartswith", "icontains", "iexact"],
-            "status": ["exact", "istartswith", "icontains", "iexact"],
+            "status": ["exact", "in", "istartswith", "icontains", "iexact"],
             "resolution": ["exact", "istartswith", "icontains", "iexact"],
             "category_id": ["exact"],
             "flags_id": ["exact"],
