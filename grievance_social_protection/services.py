@@ -57,6 +57,16 @@ class TicketService(BaseService):
     def delete(self, obj_data):
         return super().delete(obj_data)
 
+    def save_instance(self, obj_):
+        from core.services.utils import model_representation, output_result_success
+        obj_.save(user=self.user, username=self.user.username)
+        dict_repr = model_representation(obj_)
+        if 'involved_parties' in dict_repr and isinstance(dict_repr['involved_parties'], list):
+            dict_repr['involved_parties'] = [
+                getattr(p, 'pk', p) for p in dict_repr['involved_parties']
+            ]
+        return output_result_success(dict_representation=dict_repr)
+
     @register_service_signal('ticket_service.reopen_ticket')
     @check_authentication
     def reopen_ticket(self, obj_data):
