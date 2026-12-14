@@ -623,9 +623,12 @@ class CreateTicketAttachmentMutation(BaseHistoryModelDeleteMutationMixin, BaseMu
                 data.pop('client_mutation_id')
             if "client_mutation_label" in data:
                 data.pop('client_mutation_label')
+            from django.db.models import Q
             ticket_uuid = data.pop("ticket_uuid")
-            queryset = Ticket.objects.filter(*filter_validity())
-            ticket = queryset.filter(uuid=ticket_uuid).first()
+            ticket = Ticket.objects.filter(
+                Q(id=ticket_uuid) | Q(uuid=ticket_uuid),
+                is_deleted=False,
+            ).first()
             if not ticket:
                 raise PermissionDenied(_("unauthorized"))
             create_attachment(ticket.id, data)
