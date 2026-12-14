@@ -270,6 +270,10 @@ class Mutation(graphene.ObjectType):
     update_ticket_involved_party = UpdateTicketInvolvedPartyMutation.Field()
     delete_ticket_involved_party = DeleteTicketInvolvedPartyMutation.Field()
 
+    create_ticket_attachment_type = CreateTicketAttachmentTypeMutation.Field()
+    update_ticket_attachment_type = UpdateTicketAttachmentTypeMutation.Field()
+    delete_ticket_attachment_type = DeleteTicketAttachmentTypeMutation.Field()
+
     # Roteiro do MRR
     admit_ticket = AdmitTicketMutation.Field()
     reject_ticket = RejectTicketMutation.Field()
