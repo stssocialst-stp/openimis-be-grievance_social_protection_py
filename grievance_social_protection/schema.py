@@ -191,7 +191,7 @@ class Query(graphene.ObjectType):
             raise PermissionDenied(_("unauthorized"))
 
         # Extract ticket ID from the arguments
-        ticket_id = kwargs.get("ticket_id", None)
+        ticket_id = kwargs.get("ticket_id") or kwargs.get("ticket__id")
         if not ticket_id:
             raise ValueError(_("Ticket ID is required to fetch attachments."))
 
