@@ -857,7 +857,10 @@ class CreateTicketInvolvedPartyMutation(OpenIMISMutation):
                 raise PermissionDenied(_("unauthorized"))
             data.pop('client_mutation_id', None)
             data.pop('client_mutation_label', None)
-            TicketInvolvedParty(**data).save()
+            # Evita erro de M2M reverso ("tickets") no save() de VersionedModel antes de atribuir id
+            obj = TicketInvolvedParty(**data)
+            from django.db import models as dj_models
+            dj_models.Model.save(obj)
             return None
         except Exception as exc:
             return [{'message': str(exc), 'detail': str(exc)}]
